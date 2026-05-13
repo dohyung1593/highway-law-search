@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="한국도로공사 고속도로 관련 법령을 AI로 빠르게 검색하세요." />
+  <title>고속도로 법령 검색 | 한국도로공사</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Apple SD Gothic Neo', '맑은 고딕', sans-serif; background: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* ── 헤더 ── */
+    header { background: #003D8F; color: white; padding: 14px 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+    .header-inner { max-width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+    .logo { width: 34px; height: 34px; background: #FF6B00; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0; }
+    .header-text p { font-size: 11px; color: #93c5fd; line-height: 1; margin-bottom: 2px; }
+    .header-text h1 { font-size: 18px; font-weight: 700; }
+    .header-btn { margin-left: auto; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; font-weight: 600; display: flex; align-items: center; gap: 6px; transition: background 0.2s; white-space: nowrap; }
+    .header-btn:hover { background: rgba(255,255,255,0.25); }
+
+    /* ── 메인 ── */
+    main { flex: 1; max-width: 860px; margin: 0 auto; width: 100%; padding: 40px 16px; }
+    .search-hint { text-align: center; color: #6b7280; font-size: 13px; margin-bottom: 18px; }
+    .search-box { display: flex; background: white; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); overflow: hidden; }
+    .search-box input { flex: 1; padding: 16px 20px; font-size: 15px; color: #1f2937; border: none; outline: none; font-family: inherit; }
+    .search-box button { background: #003D8F; color: white; border: none; padding: 0 28px; cursor: pointer; font-size: 15px; font-family: inherit; font-weight: 600; display: flex; align-items: center; gap: 7px; transition: background 0.2s; }
+    .search-box button:hover { background: #005BAC; }
+    .search-box button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+    .examples button { font-size: 13px; background: white; border: 1px solid #e5e7eb; color: #4b5563; padding: 7px 14px; border-radius: 999px; cursor: pointer; font-family: inherit; transition: all 0.2s; }
+    .examples button:hover { border-color: #003D8F; color: #003D8F; }
+    .error-box { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 14px 18px; margin-top: 24px; font-size: 14px; }
+    .loading { text-align: center; padding: 60px 0; color: #9ca3af; }
+    .loading .icon { font-size: 40px; margin-bottom: 10px; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .summary-box { background: #003D8F; color: white; border-radius: 14px; padding: 18px 22px; margin-top: 28px; }
+    .summary-box .label { font-size: 11px; color: #93c5fd; margin-bottom: 5px; }
+    .summary-box p { font-size: 15px; font-weight: 500; line-height: 1.5; }
+    .result-count { font-size: 13px; color: #6b7280; margin: 16px 0 10px; }
+    .card { background: white; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .card-header { background: #f9fafb; border-bottom: 1px solid #f3f4f6; padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-header-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge { background: #003D8F; color: white; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 5px; white-space: nowrap; }
+    .article { font-weight: 600; color: #1f2937; font-size: 14px; }
+    .law-link { font-size: 12px; color: #003D8F; text-decoration: none; display: flex; align-items: center; gap: 3px; white-space: nowrap; flex-shrink: 0; }
+    .law-link:hover { text-decoration: underline; }
+    .card-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .section-label { font-size: 11px; color: #9ca3af; margin-bottom: 3px; }
+    .section-text { font-size: 13px; color: #374151; line-height: 1.6; }
+    .blue-box { background: #eff6ff; border-radius: 8px; padding: 12px 14px; }
+    .blue-box .section-label { color: #3b82f6; }
+    .blue-box .section-text { color: #1e3a8a; }
+    .orange-box { background: #fff7ed; border-radius: 8px; padding: 12px 14px; display: flex; gap: 8px; }
+    .orange-box .section-label { color: #f97316; }
+    .orange-box .section-text { color: #7c2d12; }
+    .reset-btn { text-align: center; margin-top: 28px; }
+    .reset-btn button { background: none; border: none; color: #6b7280; font-size: 13px; cursor: pointer; text-decoration: underline; font-family: inherit; }
+    .reset-btn button:hover { color: #003D8F; }
+
+    /* ── 목록 버튼 바 ── */
+    .back-bar { display: none; margin-top: 16px; }
+    .btn-back { display: inline-flex; align-items: center; gap: 6px; background: white; border: 1.5px solid #003D8F; color: #003D8F; padding: 8px 18px; border-radius: 999px; cursor: pointer; font-size: 14px; font-family: inherit; font-weight: 600; transition: all 0.2s; box-shadow: 0 1px 4px rgba(0,61,143,0.10); }
+    .btn-back:hover { background: #003D8F; color: white; }
+    footer { border-top: 1px solid #e5e7eb; padding: 14px; text-align: center; font-size: 12px; color: #9ca3af; }
+    footer a { color: #003D8F; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.4); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── 1p 작성기 모달 ── */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: white; border-radius: 20px; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
+    .modal-header { background: #003D8F; color: white; padding: 20px 24px; border-radius: 20px 20px 0 0; display: flex; align-items: center; justify-content: space-between; }
+    .modal-header h2 { font-size: 17px; font-weight: 700; }
+    .modal-header span { font-size: 12px; color: #93c5fd; margin-top: 3px; display: block; }
+    .modal-close { background: none; border: none; color: white; font-size: 22px; cursor: pointer; line-height: 1; opacity: 0.7; padding: 4px; }
+    .modal-close:hover { opacity: 1; }
+    .modal-body { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 13px; font-weight: 600; color: #374151; }
+    .form-group input, .form-group textarea { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-family: inherit; color: #1f2937; outline: none; resize: vertical; transition: border-color 0.2s; }
+    .form-group input:focus, .form-group textarea:focus { border-color: #003D8F; box-shadow: 0 0 0 3px rgba(0,61,143,0.08); }
+    .form-group textarea { min-height: 80px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .modal-footer { padding: 0 24px 24px; display: flex; gap: 10px; }
+    .btn-cancel { flex: 1; background: #f3f4f6; border: none; color: #6b7280; padding: 13px; border-radius: 10px; cursor: pointer; font-size: 14px; font-family: inherit; font-weight: 600; }
+    .btn-cancel:hover { background: #e5e7eb; }
+    .btn-generate { flex: 2; background: #003D8F; border: none; color: white; padding: 13px; border-radius: 10px; cursor: pointer; font-size: 14px; font-family: inherit; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background 0.2s; }
+    .btn-generate:hover { background: #005BAC; }
+    .btn-generate:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* ── 보고서 결과 오버레이 ── */
+    .report-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 200; align-items: center; justify-content: center; padding: 16px; }
+    .report-overlay.open { display: flex; }
+    .report-container { background: #e5e7eb; border-radius: 16px; width: 100%; max-width: 800px; max-height: 95vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+    .report-toolbar { padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .report-toolbar span { font-size: 14px; color: #4b5563; font-weight: 600; }
+    .toolbar-btns { display: flex; gap: 8px; }
+    .btn-hwpx { background: #FF6B00; color: white; border: none; padding: 8px 18px; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; font-weight: 600; }
+    .btn-hwpx:hover { background: #e55f00; }
+    .btn-print { background: #003D8F; color: white; border: none; padding: 8px 18px; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; font-weight: 600; }
+    .btn-print:hover { background: #005BAC; }
+    .btn-close-report { background: #6b7280; color: white; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; }
+    .btn-close-report:hover { background: #4b5563; }
+
+    /* ── A4 보고서 (휴먼명조 스타일) ── */
+    .a4-page { width: 210mm; min-height: 297mm; margin: 0 auto 20px; background: white; padding: 18mm 22mm 15mm; box-shadow: 0 4px 20px rgba(0,0,0,0.15); font-family: '휴먼명조', 'HY Myeongjo', 'Batang', '바탕', serif; font-size: 10.5pt; line-height: 1.6; color: #1a1a1a; }
+    .rpt-period { text-align: right; font-size: 9pt; color: #888; margin-bottom: 3mm; }
+    .rpt-title { text-align: center; font-size: 22pt; font-weight: 700; font-family: '맑은 고딕', 'Malgun Gothic', sans-serif; color: #1a1a1a; margin-bottom: 1mm; }
+    .rpt-org { text-align: center; font-size: 11.5pt; color: #444; margin-bottom: 5mm; }
+    .rpt-section-box { font-size: 11.5pt; font-weight: 700; color: #1a1a1a; margin: 4mm 0 1.5mm; }
+    .rpt-section-star { font-size: 11.5pt; font-weight: 700; color: #1a1a1a; margin: 4mm 0 1.5mm; }
+    .rpt-bullet { font-size: 10.5pt; color: #1a1a1a; padding-left: 4mm; margin-bottom: 0.8mm; line-height: 1.65; }
+    .rpt-plan-row { display: flex; gap: 6mm; margin-bottom: 1mm; }
+    .rpt-plan-label { font-size: 9.5pt; font-weight: 700; color: #1a1a1a; min-width: 28mm; flex-shrink: 0; }
+    .rpt-plan-val { font-size: 9.5pt; color: #444; flex: 1; }
+    .rpt-footer { margin-top: 6mm; text-align: center; font-size: 9pt; color: #888; }
+
+    @media print {
+      body > *:not(.report-overlay) { display: none !important; }
+      .report-overlay { display: block !important; position: static; background: none; padding: 0; }
+      .report-container { box-shadow: none; border-radius: 0; max-height: none; }
+      .report-toolbar { display: none !important; }
+      .a4-page { box-shadow: none; margin: 0; }
+    }
+    @media (max-width: 640px) {
+      .form-row { grid-template-columns: 1fr; }
+      .a4-page { width: 100%; padding: 12mm 10mm; min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<header>
+  <div class="header-inner">
+    <div class="header-text">
+      <p>한국도로공사</p>
+      <h1>고속도로 법령 검색</h1>
+    </div>
+    <button class="header-btn" onclick="openWriter()">📄 1p 작성기</button>
+  </div>
+</header>
+
+<!-- 메인 -->
+<main>
+  <p class="search-hint">키워드 또는 상황을 자연어로 입력하면 관련 법령을 찾아드립니다</p>
+  <div class="search-box">
+    <input id="searchInput" type="text" placeholder="예: 통행료 미납 시 처벌 기준이 어떻게 되나요?" autocomplete="off" />
+    <button id="searchBtn" onclick="handleSearch()">
+      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+      검색
+    </button>
+  </div>
+  <div class="examples" id="examples">
+    <button onclick="handleSearch('터널 안에서 차가 고장났을 때')">터널 안에서 차가 고장났을 때</button>
+    <button onclick="handleSearch('통행료 안 내고 나왔을 때 처벌')">통행료 안 내고 나왔을 때 처벌</button>
+    <button onclick="handleSearch('고속도로 갓길 주행 가능한 경우')">고속도로 갓길 주행 가능한 경우</button>
+    <button onclick="handleSearch('전기차 통행료 할인 기준')">전기차 통행료 할인 기준</button>
+    <button onclick="handleSearch('고속도로 최고속도 규정')">고속도로 최고속도 규정</button>
+    <button onclick="handleSearch('졸음쉼터 설치 법적 근거')">졸음쉼터 설치 법적 근거</button>
+  </div>
+  <div id="backBar" class="back-bar">
+    <button class="btn-back" onclick="resetSearch()">
+      <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+      목록
+    </button>
+  </div>
+  <div id="result"></div>
+</main>
+
+<footer>
+  한국도로공사 · 법령 정보는 참고용이며 정확한 내용은
+  <a href="https://www.law.go.kr" target="_blank" rel="noopener">국가법령정보센터</a>에서 확인하세요
+</footer>
+
+<!-- 1p 작성기 입력 모달 -->
+<div class="modal-overlay" id="writerModal" onclick="if(event.target===this)closeWriter()">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h2>📄 1페이지 보고서 작성기</h2>
+        <span>입력 내용을 바탕으로 A4 한 장 보고서를 자동 생성합니다</span>
+      </div>
+      <button class="modal-close" onclick="closeWriter()" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="w-title">보고서 제목 *</label>
+          <input id="w-title" type="text" placeholder="예: 고속도로 통행료 개선 방안" />
+        </div>
+        <div class="form-group">
+          <label for="w-date">날짜 *</label>
+          <input id="w-date" type="date" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="w-background">추진 배경</label>
+        <textarea id="w-background" placeholder="예: 최근 통행료 미납 차량이 증가하고 있으며 관련 민원이 급증하고 있음"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="w-purpose">목적 *</label>
+        <textarea id="w-purpose" placeholder="예: 통행료 징수 체계를 개선하여 미납률을 낮추고 도로 운영 재원을 안정적으로 확보"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="w-effect">기대효과 *</label>
+        <textarea id="w-effect" placeholder="예: 연간 미납 통행료 회수율 향상, 이용자 불편 최소화, 행정 비용 절감"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="w-plan">추진 계획</label>
+        <textarea id="w-plan" placeholder="예: 1단계: 시스템 구축(~6월), 2단계: 시범 운영(~9월), 3단계: 전면 시행(~12월)"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeWriter()">취소</button>
+      <button class="btn-generate" id="generateBtn" onclick="generateReport()">✨ 보고서 생성</button>
+    </div>
+  </div>
+</div>
+
+<!-- 보고서 결과 오버레이 -->
+<div class="report-overlay" id="reportOverlay" onclick="if(event.target===this)closeReport()">
+  <div class="report-container">
+    <div class="report-toolbar">
+      <span>📄 생성된 1페이지 보고서</span>
+      <div class="toolbar-btns">
+        <button class="btn-hwpx" onclick="downloadHwpx()">⬇️ HWPX 다운로드</button>
+        <button class="btn-print" onclick="window.print()">🖨️ 인쇄</button>
+        <button class="btn-close-report" onclick="closeReport()">닫기</button>
+      </div>
+    </div>
+    <div id="reportContent"></div>
+  </div>
+</div>
+
+<script>
+  /* ────────────────────────────────────────────
+     Gemini API 설정 (서버 프록시 경유)
+  ──────────────────────────────────────────── */
+  const GEMINI_MODEL = "gemini-3.1-flash-lite";
+
+  async function callGemini(systemPrompt, userText) {
+    const res = await fetch('/api/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: systemPrompt + "\n\n" + userText }] }],
+        generationConfig: { thinkingConfig: { thinkingBudget: 0 } },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message ?? `API 오류 ${res.status}`);
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    return { text, model: GEMINI_MODEL };
+  }
+
+  /* ────────────────────────────────────────────
+     법령 검색
+  ──────────────────────────────────────────── */
+  const SEARCH_PROMPT = `당신은 한국도로공사 법령 전문가입니다. 고속도로·도로 관련 법령을 정확하게 안내합니다.
+
+주요 법령: 한국도로공사법(국토교통부), 도로법(국토교통부), 유료도로법(국토교통부), 도로교통법(경찰청), 민간투자법(기획재정부)
+자주 참조: 유료도로법 제20조+시행령 제14조(부가통행료 10배), 도로교통법 제64조(정차·주차 금지), 제17조(속도 제한), 한국도로공사법 제9조(사업 범위)
+
+반드시 아래 JSON만 반환 (마크다운·코드블록 없이):
+{"summary":"요약","results":[{"law":"법률명","soignan":"소관기관","article":"제○조(조항명)","content":"내용","explanation":"설명","penalty":null,"amended":null,"url":"https://www.law.go.kr/법령/법률명"}]}
+
+최대 5개, 관련 없으면 results:[]`;
+
+  const $searchInput = document.getElementById("searchInput");
+  const $searchBtn   = document.getElementById("searchBtn");
+  const $result      = document.getElementById("result");
+  const $examples    = document.getElementById("examples");
+  const $backBar     = document.getElementById("backBar");
+
+  $searchInput.addEventListener("keydown", e => { if (e.key === "Enter") handleSearch(); });
+
+  async function handleSearch(query) {
+    const q = query ?? $searchInput.value.trim();
+    if (!q) return;
+    if (query) $searchInput.value = query;
+    $searchBtn.disabled = true;
+    $searchBtn.innerHTML = '<div class="spinner"></div> 검색 중';
+    $examples.style.display = "none";
+    $backBar.style.display = "block";
+    $result.innerHTML = `<div class="loading"><div class="icon">⚖️</div><p>관련 법령을 검색 중입니다...</p></div>`;
+    try {
+      const { text, model } = await callGemini(SEARCH_PROMPT, q);
+      const m = text.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error("응답 파싱 실패: " + text.slice(0, 100));
+      const data = JSON.parse(m[0]);
+      data._model = model;
+      renderResult(data);
+    } catch (e) {
+      $result.innerHTML = `<div class="error-box">⚠️ ${esc(e.message)}</div>`;
+    } finally {
+      $searchBtn.disabled = false;
+      $searchBtn.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg> 검색`;
+    }
+  }
+
+  function renderResult(data) {
+    if (!data.results) { $result.innerHTML = '<div class="error-box">결과를 불러오지 못했습니다.</div>'; return; }
+    let html = `<div class="summary-box"><div class="label">AI 분석 요약${data._model ? ` <span style="font-weight:400;font-size:10px;opacity:.7">(${esc(data._model)})</span>` : ""}</div><p>${esc(data.summary)}</p></div>`;
+    if (!data.results.length) {
+      html += `<div class="loading"><div class="icon">📋</div><p>관련 법령을 찾지 못했습니다.</p></div>`;
+    } else {
+      html += `<p class="result-count">${data.results.length}개의 관련 법령을 찾았습니다</p>`;
+      for (const item of data.results) {
+        html += `<div class="card">
+          <div class="card-header">
+            <div class="card-header-left">
+              <span class="badge">${esc(item.law)}</span>
+              <span class="article">${esc(item.article)}</span>
+              ${item.soignan ? `<span style="font-size:11px;color:#6b7280">소관: ${esc(item.soignan)}</span>` : ""}
+            </div>
+            <a class="law-link" href="${esc(item.url)}" target="_blank" rel="noopener">법령 원문 <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg></a>
+          </div>
+          <div class="card-body">
+            <div><div class="section-label">조항 내용</div><div class="section-text">${esc(item.content)}</div></div>
+            <div class="blue-box"><div class="section-label">쉬운 설명</div><div class="section-text">${esc(item.explanation)}</div></div>
+            ${item.penalty ? `<div class="orange-box"><span style="color:#f97316;flex-shrink:0">⚠️</span><div><div class="section-label" style="color:#f97316">처벌·제재</div><div class="section-text">${esc(item.penalty)}</div></div></div>` : ""}
+            ${item.amended ? `<div style="font-size:12px;color:#6b7280;border-top:1px solid #f3f4f6;padding-top:10px">📅 최신 개정: ${esc(item.amended)}</div>` : ""}
+          </div>
+        </div>`;
+      }
+    }
+    $result.innerHTML = html;
+  }
+
+  function resetSearch() {
+    $result.innerHTML = "";
+    $searchInput.value = "";
+    $examples.style.display = "flex";
+    $backBar.style.display = "none";
+    $searchInput.focus();
+  }
+
+  /* ────────────────────────────────────────────
+     1p 보고서 작성기
+  ──────────────────────────────────────────── */
+  let lastReportData = null;
+
+  const REPORT_PROMPT = `당신은 한국도로공사 기획 보고서 작성 전문가입니다.
+사용자 입력을 바탕으로 A4 한 페이지 보고서용 JSON을 반환하세요.
+
+규칙:
+- 소제목(□, *)은 코드가 자동으로 붙임 — JSON items 배열 안에 □, *, •, ◆ 등 기호 절대 사용 금지
+- 공문서체, 간결·명확하게, 각 항목은 1-2문장
+
+반드시 아래 JSON만 반환 (마크다운·코드블록 없이):
+{"title":"제목","org":"한국도로공사","period":null,"bg_items":["배경1","배경2"],"obj_items":["목적1","목적2"],"ref_title":null,"ref_items":[],"eff_items":["효과1","효과2"],"plan_rows":[["추 진 기 간","내용"],["참 여 대 상","내용"],["추 진 방 법","내용"],["주관 및 문의","내용"]],"footer":"한국도로공사  ·  보고서명"}`;
+
+  function openWriter() {
+    document.getElementById("w-date").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("writerModal").classList.add("open");
+  }
+  function closeWriter() { document.getElementById("writerModal").classList.remove("open"); }
+  function closeReport() { document.getElementById("reportOverlay").classList.remove("open"); }
+
+  async function generateReport() {
+    const title      = document.getElementById("w-title").value.trim();
+    const date       = document.getElementById("w-date").value;
+    const background = document.getElementById("w-background").value.trim();
+    const purpose    = document.getElementById("w-purpose").value.trim();
+    const effect     = document.getElementById("w-effect").value.trim();
+    const plan       = document.getElementById("w-plan").value.trim();
+
+    if (!title || !purpose || !effect) {
+      alert("제목, 목적, 기대효과는 필수 입력 항목입니다.");
+      return;
+    }
+
+    const genBtn = document.getElementById("generateBtn");
+    genBtn.disabled = true;
+    genBtn.innerHTML = '<div class="spinner"></div> 생성 중...';
+
+    const userText = `제목: ${title}\n날짜: ${date}\n추진배경: ${background || "(미입력)"}\n목적: ${purpose}\n기대효과: ${effect}\n추진계획: ${plan || "(미입력)"}`;
+
+    try {
+      const { text } = await callGemini(REPORT_PROMPT, userText);
+      const m = text.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error("보고서 생성 실패 — JSON을 찾을 수 없습니다");
+      const rpt = JSON.parse(m[0]);
+      renderReport(rpt, date);
+      closeWriter();
+      document.getElementById("reportOverlay").classList.add("open");
+    } catch (e) {
+      alert("오류: " + e.message);
+    } finally {
+      genBtn.disabled = false;
+      genBtn.innerHTML = "✨ 보고서 생성";
+    }
+  }
+
+  function renderReport(rpt, rawDate) {
+    lastReportData = { rpt, rawDate };
+    const dateStr   = rawDate ? new Date(rawDate).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" }) : "";
+    const periodStr = rpt.period || dateStr;
+    const stripBox  = t => String(t || "").replace(/^[□■●◆◇○◎*•\-]\s*/u, "").trim();
+    const mkItems   = arr => (arr || []).map(t => `<div class="rpt-bullet">•  ${esc(stripBox(t))}</div>`).join("");
+    const mkPlan    = rows => (rows || []).map(([l, v]) =>
+      `<div class="rpt-plan-row"><span class="rpt-plan-label">${esc(l)}</span><span class="rpt-plan-val">${esc(v)}</span></div>`
+    ).join("");
+
+    document.getElementById("reportContent").innerHTML = `
+      <div class="a4-page">
+        ${periodStr ? `<div class="rpt-period">${esc(periodStr)}</div>` : ""}
+        <div class="rpt-title">${esc(rpt.title)}</div>
+        <div class="rpt-org">${esc(rpt.org || "한국도로공사")}</div>
+        ${rpt.bg_items?.length ? `<div class="rpt-section-box">□  추진 배경</div>${mkItems(rpt.bg_items)}` : ""}
+        <div class="rpt-section-box">□  추진 목적</div>${mkItems(rpt.obj_items)}
+        ${rpt.ref_title ? `<div class="rpt-section-star">*  ${esc(rpt.ref_title)}</div>${mkItems(rpt.ref_items)}` : ""}
+        <div class="rpt-section-box">□  기대 효과</div>${mkItems(rpt.eff_items)}
+        ${rpt.plan_rows?.length ? `<div class="rpt-section-box">□  추진 계획</div>${mkPlan(rpt.plan_rows)}` : ""}
+        <div class="rpt-footer">${esc(rpt.footer || "한국도로공사  ·  내부 문서")}</div>
+      </div>`;
+  }
+
+  /* ────────────────────────────────────────────
+     HWPX 생성 (JSZip, 서버 불필요)
+  ──────────────────────────────────────────── */
+  function escXml(s) {
+    return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+  function hwpRun(text, cid) {
+    return `<hp:run charPrIDRef="${cid}"><hp:t>${escXml(text)}</hp:t></hp:run>`;
+  }
+  function hwpPara(inner, pid) {
+    return `<hp:para paraPrIDRef="${pid ?? 0}" styleIDRef="0">${inner}</hp:para>`;
+  }
+  function cleanItem(t) { return String(t || "").replace(/^[□■●◆◇○◎*•\-]\s*/u, "").trim(); }
+
+  function buildSectionXml(rpt, periodStr) {
+    const p = [];
+    if (periodStr)        p.push(hwpPara(hwpRun("운영기간: " + periodStr, 6), 2));
+    p.push(hwpPara(hwpRun(rpt.title || "", 0), 1));
+    p.push(hwpPara(hwpRun(rpt.org || "한국도로공사", 3), 1));
+    p.push(hwpPara(hwpRun(" ", 2), 0));
+    if (rpt.bg_items?.length) {
+      p.push(hwpPara(hwpRun("□  추진 배경", 1), 0));
+      rpt.bg_items.forEach(t => p.push(hwpPara(hwpRun("•  " + cleanItem(t), 2), 0)));
+      p.push(hwpPara(hwpRun(" ", 2), 0));
+    }
+    p.push(hwpPara(hwpRun("□  추진 목적", 1), 0));
+    (rpt.obj_items || []).forEach(t => p.push(hwpPara(hwpRun("•  " + cleanItem(t), 2), 0)));
+    p.push(hwpPara(hwpRun(" ", 2), 0));
+    if (rpt.ref_title) {
+      p.push(hwpPara(hwpRun("*  " + rpt.ref_title, 1), 0));
+      (rpt.ref_items || []).forEach(t => p.push(hwpPara(hwpRun("•  " + cleanItem(t), 2), 0)));
+      p.push(hwpPara(hwpRun(" ", 2), 0));
+    }
+    p.push(hwpPara(hwpRun("□  기대 효과", 1), 0));
+    (rpt.eff_items || []).forEach(t => p.push(hwpPara(hwpRun("•  " + cleanItem(t), 2), 0)));
+    p.push(hwpPara(hwpRun(" ", 2), 0));
+    if (rpt.plan_rows?.length) {
+      p.push(hwpPara(hwpRun("□  추진 계획", 1), 0));
+      rpt.plan_rows.forEach(([l, v]) => p.push(hwpPara(hwpRun(l, 4) + hwpRun("    ", 4) + hwpRun(v, 5), 0)));
+      p.push(hwpPara(hwpRun(" ", 2), 0));
+    }
+    p.push(hwpPara(hwpRun(rpt.footer || "한국도로공사  ·  내부 문서", 6), 1));
+    const secPr = `<hs:secPr textDirection="0" spaceColumns="709" tabStop="8000" outlineShape="1" memoAttr="0">
+    <hs:masterPage>0</hs:masterPage>
+    <hs:pageNoShape pageNum="1"/>
+    <hs:fnPrList/>
+    <hs:enPrList/>
+    <hs:textMargin left="8500" right="8500" top="5000" bottom="4000" header="4000" footer="3000" gutter="0"/>
+    <hs:paperSize width="59520" height="84188" orientation="0"/>
+    <hs:boarder borderFillID="0" left="0" right="0" top="0" bottom="0" header="0" footer="0" textBorder="0"/>
+  </hs:secPr>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
+  ${secPr}
+  ${p.join("\n  ")}
+</hs:sec>`;
+  }
+
+  const HWP_VERSION_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ver:HWPCoreVersion xmlns:ver="http://www.hancom.co.kr/hwpml/2011/version" Major="5" Minor="0" MicroVersion="3" BuildNumber="0"/>`;
+
+  const HWP_CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cr:Rootfiles xmlns:cr="urn:oasis:names:tc:opendocument:xmlns:container">
+  <cr:Rootfile full-path="Contents/content.hpf" media-type="application/vnd.hancom.hwp+zip"/>
+</cr:Rootfiles>`;
+
+  const HWP_MANIFEST_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.hancom.hwp+zip"/>
+  <manifest:file-entry manifest:full-path="mimetype" manifest:media-type="application/vnd.hancom.hwp+zip"/>
+  <manifest:file-entry manifest:full-path="version.xml" manifest:media-type="application/xml"/>
+  <manifest:file-entry manifest:full-path="Contents/content.hpf" manifest:media-type="application/xml"/>
+  <manifest:file-entry manifest:full-path="Contents/section0.xml" manifest:media-type="application/xml"/>
+</manifest:manifest>`;
+
+  const HWP_CONTENT_HPF = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<hh:HWPDoc xmlns:hh="http://www.hancom.co.kr/hwpml/2011/hwp">
+  <hh:Head>
+    <hh:DocInfo>
+      <hh:IdMappings>
+        <hh:FaceNameCount count="2"/>
+        <hh:BorderFillCount count="1"/>
+        <hh:CharShapeCount count="7"/>
+        <hh:TabDefCount count="0"/>
+        <hh:NumberingCount count="0"/>
+        <hh:BulletCount count="0"/>
+        <hh:ParaShapeCount count="3"/>
+        <hh:StyleCount count="1"/>
+        <hh:MemoShapeCount count="0"/>
+      </hh:IdMappings>
+    </hh:DocInfo>
+    <hh:FaceNameList>
+      <hh:FaceName id="0" name="맑은 고딕" type="0">
+        <hh:Typeface hangul="맑은 고딕" latin="Calibri" hanja="맑은 고딕" japanese="MS Gothic" other="Calibri" symbol="Symbol" user=""/>
+      </hh:FaceName>
+      <hh:FaceName id="1" name="휴먼명조" type="0">
+        <hh:Typeface hangul="휴먼명조" latin="Times New Roman" hanja="휴먼명조" japanese="MS Mincho" other="Times New Roman" symbol="Symbol" user=""/>
+      </hh:FaceName>
+    </hh:FaceNameList>
+    <hh:BorderFillList>
+      <hh:BorderFill id="0" threeD="0" shadow="0" centerLine="0" breakCellSeparateLine="0">
+        <hh:Border left="none" right="none" top="none" bottom="none" diagonal="none"/>
+        <hh:Fill type="none"/>
+        <hh:Diagonal color="0" width="0.1" style="none"/>
+      </hh:BorderFill>
+    </hh:BorderFillList>
+    <hh:CharShapeList>
+      <hh:CharShape id="0" height="2200" textColor="0" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="1"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+      <hh:CharShape id="1" height="1150" textColor="0" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="1" latin="1" hanja="1" japanese="1" other="1" symbol="1" user="1"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="1"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+      <hh:CharShape id="2" height="1050" textColor="0" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="1" latin="1" hanja="1" japanese="1" other="1" symbol="1" user="1"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="0"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+      <hh:CharShape id="3" height="1150" textColor="4473924" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="1" latin="1" hanja="1" japanese="1" other="1" symbol="1" user="1"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="0"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+      <hh:CharShape id="4" height="950" textColor="0" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="1" latin="1" hanja="1" japanese="1" other="1" symbol="1" user="1"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="1"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+      <hh:CharShape id="5" height="950" textColor="4473924" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="1" latin="1" hanja="1" japanese="1" other="1" symbol="1" user="1"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="0"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+      <hh:CharShape id="6" height="900" textColor="8947848" shadeColor="16777215" useFontSpace="0" useKerning="0" symMark="0" borderFillIDRef="0">
+        <hh:Font hangul="1" latin="1" hanja="1" japanese="1" other="1" symbol="1" user="1"/>
+        <hh:Ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:RelSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>
+        <hh:Offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>
+        <hh:Italic value="0"/><hh:Bold value="0"/>
+        <hh:Underline type="none" shape="solid" color="0"/>
+        <hh:StrikeOut type="none" shape="solid" color="0"/>
+        <hh:Outline type="none"/>
+        <hh:Shadow type="none" color="0" offsetX="0" offsetY="0"/>
+      </hh:CharShape>
+    </hh:CharShapeList>
+    <hh:TabDefList/>
+    <hh:NumberingList/>
+    <hh:BulletList/>
+    <hh:ParaShapeList>
+      <hh:ParaShape id="0" marginLeft="0" marginRight="0" indent="0" marginPrev="0" marginNext="0" lineSpacing="160" lineSpacingType="percent" align="JUSTIFY" tabDefIDRef="0" outlineLevel="0" condense="0" keepWithNext="0" pageBreakBefore="0" fontLineHeight="0" snapToGrid="1" lineWrap="break" autoSpaceEasianEng="1" autoSpaceEasianNum="1">
+        <hh:Border left="none" right="none" top="none" bottom="none" diagonal="none"/>
+      </hh:ParaShape>
+      <hh:ParaShape id="1" marginLeft="0" marginRight="0" indent="0" marginPrev="0" marginNext="0" lineSpacing="160" lineSpacingType="percent" align="CENTER" tabDefIDRef="0" outlineLevel="0" condense="0" keepWithNext="0" pageBreakBefore="0" fontLineHeight="0" snapToGrid="1" lineWrap="break" autoSpaceEasianEng="1" autoSpaceEasianNum="1">
+        <hh:Border left="none" right="none" top="none" bottom="none" diagonal="none"/>
+      </hh:ParaShape>
+      <hh:ParaShape id="2" marginLeft="0" marginRight="0" indent="0" marginPrev="0" marginNext="0" lineSpacing="160" lineSpacingType="percent" align="RIGHT" tabDefIDRef="0" outlineLevel="0" condense="0" keepWithNext="0" pageBreakBefore="0" fontLineHeight="0" snapToGrid="1" lineWrap="break" autoSpaceEasianEng="1" autoSpaceEasianNum="1">
+        <hh:Border left="none" right="none" top="none" bottom="none" diagonal="none"/>
+      </hh:ParaShape>
+    </hh:ParaShapeList>
+    <hh:StyleList>
+      <hh:Style id="0" type="para" name="Normal" engName="Normal" paraPrIDRef="0" charPrIDRef="2" nextStyleIDRef="0" langID="1042" lockForm="0"/>
+    </hh:StyleList>
+  </hh:Head>
+  <hh:Body>
+    <hh:SectionList>
+      <hh:Section href="Contents/section0.xml"/>
+    </hh:SectionList>
+  </hh:Body>
+</hh:HWPDoc>`;
+
+  /* ZIP 수동 빌더 — extra field 없음, STORE 압축
+     HWPX(ODF 컨테이너) 규격: mimetype이 첫 번째 항목이고
+     로컬 헤더의 extra field 길이가 반드시 0이어야 HWP가 인식함 */
+  function _u16(v) { return [(v) & 0xFF, (v >> 8) & 0xFF]; }
+  function _u32(v) { return [(v) & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF]; }
+  function _crc32(data) {
+    if (!_crc32._t) {
+      _crc32._t = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let j = 0; j < 8; j++) c = c & 1 ? (0xEDB88320 ^ (c >>> 1)) : c >>> 1;
+        _crc32._t[i] = c;
+      }
+    }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < data.length; i++) c = _crc32._t[(c ^ data[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function _buildHwpxZip(files) {
+    const enc = new TextEncoder();
+    const entries = [];
+    for (const { name, text, store } of files) {
+      const nameB = enc.encode(name);
+      const raw   = enc.encode(text);
+      const crc   = _crc32(raw);
+      const comp  = store ? raw : pako.deflateRaw(raw);
+      const meth  = store ? 0 : 8;
+      entries.push({ nameB, raw, comp, crc, meth });
+    }
+    const locals = [];
+    let offset = 0;
+    for (const e of entries) {
+      const lh = new Uint8Array([
+        0x50,0x4B,0x03,0x04,
+        0x14,0x00, 0x00,0x00,          // version / flags
+        ..._u16(e.meth),               // compression method
+        0x00,0x00, 0x00,0x00,          // mod time / date
+        ..._u32(e.crc),
+        ..._u32(e.comp.length),        // compressed size
+        ..._u32(e.raw.length),         // uncompressed size
+        ..._u16(e.nameB.length),
+        0x00,0x00,                     // extra field: 반드시 0
+        ...e.nameB,
+      ]);
+      locals.push({ ...e, lh, offset });
+      offset += lh.length + e.comp.length;
+    }
+    const cds = locals.map(({ nameB, crc, comp, raw, meth, offset: lo }) =>
+      new Uint8Array([
+        0x50,0x4B,0x01,0x02,
+        0x14,0x00, 0x14,0x00,
+        0x00,0x00, ..._u16(meth),
+        0x00,0x00, 0x00,0x00,
+        ..._u32(crc),
+        ..._u32(comp.length), ..._u32(raw.length),
+        ..._u16(nameB.length),
+        0x00,0x00, 0x00,0x00,          // extra / comment
+        0x00,0x00, 0x00,0x00,          // disk / internal attrs
+        0x00,0x00,0x00,0x00,           // external attrs
+        ..._u32(lo),
+        ...nameB,
+      ])
+    );
+    const cdSize = cds.reduce((s, c) => s + c.length, 0);
+    const eocd   = new Uint8Array([
+      0x50,0x4B,0x05,0x06,
+      0x00,0x00, 0x00,0x00,
+      ..._u16(entries.length), ..._u16(entries.length),
+      ..._u32(cdSize), ..._u32(offset),
+      0x00,0x00,
+    ]);
+    const out = new Uint8Array(offset + cdSize + eocd.length);
+    let pos = 0;
+    for (const { lh, comp } of locals) { out.set(lh, pos); pos += lh.length; out.set(comp, pos); pos += comp.length; }
+    for (const cd of cds) { out.set(cd, pos); pos += cd.length; }
+    out.set(eocd, pos);
+    return out;
+  }
+
+  function downloadHwpx() {
+    if (!lastReportData) { alert("먼저 보고서를 생성하세요."); return; }
+    const { rpt, rawDate } = lastReportData;
+    const dateStr   = rawDate ? new Date(rawDate).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" }) : "";
+    const periodStr = rpt.period || dateStr;
+    try {
+      const zip = _buildHwpxZip([
+        { name: "mimetype",               text: "application/vnd.hancom.hwp+zip", store: true },
+        { name: "version.xml",            text: HWP_VERSION_XML },
+        { name: "META-INF/container.xml", text: HWP_CONTAINER_XML },
+        { name: "META-INF/manifest.xml",  text: HWP_MANIFEST_XML },
+        { name: "Contents/content.hpf",   text: HWP_CONTENT_HPF },
+        { name: "Contents/section0.xml",  text: buildSectionXml(rpt, periodStr) },
+      ]);
+      const title = (rpt.title || "보고서").replace(/[\\/*?:"<>|]/g, "");
+      const blob  = new Blob([zip], { type: "application/vnd.hancom.hwp+zip" });
+      const url   = URL.createObjectURL(blob);
+      const a     = document.createElement("a");
+      a.href = url; a.download = title + ".hwpx";
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a); URL.revokeObjectURL(url);
+    } catch (e) {
+      alert("HWPX 생성 오류: " + e.message);
+    }
+  }
+
+  /* ────────────────────────────────────────────
+     유틸리티
+  ──────────────────────────────────────────── */
+  function esc(str) {
+    if (str == null) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/\n/g, "<br>");
+  }
+</script>
+</body>
+</html>

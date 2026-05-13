@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.env
+.env.local
+.env.*.local
+
+# 로컬 전용 파일 (API 키 포함 또는 서버용)
+법령검색.html
+server.py
+requirements.txt
+start_server.bat
